@@ -48,10 +48,12 @@ Getting a demanding game running like butter on Linux used to mean becoming a pa
 
 ### 🐉 GPU Watch & Hardware-Adaptive System Health
 - **Auto-discovered GPU bars:** Discovers every GPU via Linux cgroup v2 `dmem` and `/sys/class/drm` with zero NVML linking — showing your GPU's VRAM and spillover state on single-GPU desktops, or both `dGPU` and `iGPU` (VRAM + GTT) side-by-side on hybrid systems.
+- **Readable 2×3 System Stats card:** Shows `RAM Free`, `Swap Used` (auto `MiB`/`GiB`), `CPU / ACPI` thermals, and `CPU / Mem / IO Stall` (PSI) in a clean aligned grid with amber threshold highlights instead of cramped single-line readouts.
 - **Adaptive system health checks** (auto-collapsed when passing, auto-expanded on any `WARN`/`FAIL`, skipping checks that don't apply to your hardware):
   - **GPU & compositor health:** cgroup v2 `dmem` delegation, live Hyprland VRR/cursor/scanout rules, stray non-game dGPU VRAM consumers, PCIe VRAM spillover, plus automatic hybrid iGPU offload & cross-GPU DMA-BUF checks when both an iGPU and dGPU are present.
   - **Kernel, memory & storage:** scheduler/VM/THP/`ntsync` sanity, Btrfs readahead tuning (on Btrfs systems), swap/`zram` & cgroup `memory.low` guards, global NoCoW shader caches, live RAM/PSI stalls, and orphaned Steam `/dev/shm` leak cleanup.
   - **Power, thermals & audio:** adapts automatically to whatever platform profile, DKMS modules, fan/power daemons, PipeWire quantum config, and background timers exist on the host.
+  - **Optional shader-cache warmth (`shader-rewarm`):** If [`shader-rewarm`](https://github.com/nmyers217/shader-rewarm) is installed, Ogrewatch checks `shader-rewarm status --json` to warn when a GPU driver bump makes a game's Fossilize shader cache stale (or when newly recorded `.foz` pipelines are unwarmed) and surfaces a one-click **`Rewarm`** pill in the footer (zero coupling, zero forks, and zero UI when `shader-rewarm` is not installed or all games are warm).
 
 ---
 
@@ -59,7 +61,7 @@ Getting a demanding game running like butter on Linux used to mean becoming a pa
 
 Measured live on Omarchy Linux while actively tracking a running DX12 game at 99% GPU SM:
 
-| Metric | Ogrewatch (`v0.3.0`) |
+| Metric | Ogrewatch (`v0.4.0`) |
 | :--- | :---: |
 | **Daemon `VmRSS` / `PSS`** | **`312 KiB`** / **`308 KiB`** |
 | **Daemon `Private_Dirty` / `VmSwap`** | **`164 KiB`** / **`0 KiB`** |
@@ -77,6 +79,7 @@ Measured live on Omarchy Linux while actively tracking a running DX12 game at 99
 - 🖥️ **Omarchy 4.5+** (Hyprland + Quickshell)
 - 🛠️ **`musl` + `make`** *(optional on `x86_64` — ships with a verified static `146 KiB` binary in `bin/ogrewatch`, or rebuild locally in `<1s` with `make -C c`)*
 - 📊 **`nvidia-smi`** *(optional — used on-demand for NVIDIA clocks/power/BAR1/`rxpci` spillover probes; zero link-time dependency and works cleanly on AMD/Intel GPUs without it)*
+- 🔥 **`shader-rewarm`** *(optional — if installed on `PATH` or `~/.local/bin/shader-rewarm`, adds stale shader-cache detection after GPU driver upgrades and a one-click `Rewarm` pill)*
 
 ### Install in two commands
 
@@ -166,8 +169,8 @@ BarWidget.qml (Omarchy Quickshell PopupCard + native PanelActionButton)
         ├── daemon.c  ── poll() on Hyprland .socket2.sock + $XDG_RUNTIME_DIR/ogrewatch.sock (312 KiB RSS)
         ├── gpu.c     ── /sys/class/drm + cgroup v2 dmem.capacity/dmem.current + on-demand nvidia-smi probe
         ├── game.c    ── /proc + cgroup scope game detection, ~/.config/ogrewatch/games/*.json evaluator
-        ├── sys.c     ── Hyprland IPC, kernel VM/THP/sched_ext/ntsync, Btrfs BDI, FS_IOC_GETFLAGS, /dev/shm
-        └── doctor.c  ── adaptive system checks + dynamic per-game checklists + omarchy-agent-prompt handoff
+        ├── sys.c     ── Hyprland IPC, kernel VM/THP/sched_ext/ntsync, Btrfs BDI, FS_IOC_GETFLAGS, /dev/shm, optional shader-rewarm
+        └── doctor.c  ── adaptive system checks + shader warmth + dynamic per-game checklists + omarchy-agent-prompt handoff
 ```
 
 ## 📄 License
