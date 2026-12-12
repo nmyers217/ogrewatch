@@ -763,3 +763,127 @@ bool ow_check_pipewire_quantum(int *min_quantum_out) {
     closedir(d);
     return found;
 }
+
+static bool find_shader_rewarm_bin(char *out, size_t cap) {
+    out[0] = '\0';
+    struct stat st;
+
+    const char *path_env = getenv("PATH");
+    if (path_env && path_env[0]) {
+        char *copy = strdup(path_env);
+        if (copy) {
+            char *save = NULL;
+            for (char *dir = strtok_r(copy, ":", &save); dir; dir = strtok_r(NULL, ":", &save)) {
+                if (!dir[0])
+                    continue;
+                char cand[OW_MAX_PATH];
+                int n = snprintf(cand, sizeof(cand), "%s/shader-rewarm", dir);
+                if (n > 0 && (size_t)n < sizeof(cand) &&
+                    stat(cand, &st) == 0 && S_ISREG(st.st_mode) && access(cand, X_OK) == 0) {
+                    snprintf(out, cap, "%s", cand);
+                    free(copy);
+                    return true;
+                }
+            }
+            free(copy);
+        }
+    }
+
+    char local_bin[OW_MAX_PATH];
+    ow_expand_home("~/.local/bin/shader-rewarm", local_bin, sizeof(local_bin));
+    if (stat(local_bin, &st) == 0 && S_ISREG(st.st_mode) && access(local_bin, X_OK) == 0) {
+        snprintf(out, cap, "%s", local_bin);
+        return true;
+    }
+    return false;
+}
+
+static bool json_extract_u64(const char *obj, const char *key, uint64_t *out) {
+    char pat[96];
+    int n = snprintf(pat, sizeof(pat), "\"%s\"", key);
+    if (n <= 0 || (size_t)n >= sizeof(pat))
+        return false;
+    const char *p = strstr(obj, pat);
+    if (!p)
+        return false;
+    p += n;
+    while (*p && (isspace((unsigned char)*p) || *p == ':'))
+        p++;
+    if (!isdigit((unsigned char)*p))
+        return false;
+    *out = (uint64_t)strtoull(p, NULL, 10);
+    return true;
+}
+
+static bool json_extract_str(const char *obj, const char *end, const char *key, char *out, size_t cap) {
+    out[0] = '\0';
+    char pat[96];
+    int n = snprintf(pat, sizeof(pat), "\"%s\"", key);
+    if (n <= 0 || (size_t)n >= sizeof(pat))
+        return false;
+    const char *p = strstr(obj, pat);
+    if (!p || (end && p >= end))
+        return false;
+    p += n;
+    while (*p && (!end || p < end) && (isspace((unsigned char)*p) || *p == ':'))
+        p++;
+    if (*p != '"')
+        return false;
+    p++;
+    size_t pos = 0;
+    while (*p && (!end || p < end) && *p != '"') {
+        if (*p == '\\' && p[1])
+            p++;
+        if (pos + 1 < cap)
+            out[pos++] = *p;
+        p++;
+    }
+    out[pos] = '\0';
+    return true;
+}
+
+void ow_collect_shader_rewarm(ow_shader_rewarm_t *sr) {
+    memset(sr, 0, sizeof(*sr));
+    if (!find_shader_rewarm_bin(sr->bin_path, sizeof(sr->bin_path)))
+        return;
+
+    const char *const argv[] = { sr->bin_path, "status", "--json", NULL };
+    char buf[16384];
+    if (!ow_run_cmd_capture(argv, buf, sizeof(buf), 2000))
+        return;
+
+    const char *summary = strstr(buf, "\"summary\"");
+    if (!summary)
+        return;
+
+    uint64_t v = 0;
+    if (json_extract_u64(summary, "total", &v))            sr->total_games = (int)v;
+    if (json_extract_u64(summary, "warm", &v))             sr->warm_games = (int)v;
+    if (json_extract_u64(summary, "stale", &v))            sr->stale_games = (int)v;
+    if (json_extract_u64(summary, "unwarmed", &v))         sr->unwarmed_games = (int)v;
+    if (json_extract_u64(summary, "dead_cache_bytes", &v)) sr->dead_cache_bytes = v;
+    sr->available = true;
+
+    const char *games = strstr(buf, "\"games\"");
+    if (!games)
+        return;
+    const char *p = strchr(games, '[');
+    while (p && (p = strchr(p, '{')) != NULL) {
+        const char *q = strchr(p, '}');
+        if (!q)
+            break;
+        char st_str[32], gname[96], gid[64];
+        if (json_extract_str(p, q, "status", st_str, sizeof(st_str)) &&
+            (strcmp(st_str, "stale") == 0 || strcmp(st_str, "unwarmed") == 0)) {
+            json_extract_str(p, q, "name", gname, sizeof(gname));
+            json_extract_str(p, q, "id", gid, sizeof(gid));
+            const char *label = gname[0] ? gname : gid;
+            if (label[0] && strlen(sr->stale_names) + strlen(label) + 4 < sizeof(sr->stale_names)) {
+                if (sr->stale_names[0])
+                    strcat(sr->stale_names, ", ");
+                strcat(sr->stale_names, label);
+            }
+        }
+        p = q + 1;
+    }
+}

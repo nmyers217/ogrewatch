@@ -30,6 +30,7 @@ static void collect_full_status(ow_status_t *st, const ow_gpu_probe_t *probe) {
     ow_collect_sys(&st->sys);
     ow_collect_focus(st);
     ow_scan_dev_shm(&st->shm, false, NULL, NULL);
+    ow_collect_shader_rewarm(&st->shader_rewarm);
     ow_detect_running_game(st, probe);
     if (!st->daemon_running) {
         char ping[128];

@@ -37,6 +37,7 @@ BarWidget {
   property var doctorData: null
   property var probeData: null
   property bool copiedFlash: false
+  property bool rewarming: false
 
   readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.popups.text
   readonly property string uiFont: root.bar ? root.bar.fontFamily : Style.font.family
@@ -127,6 +128,16 @@ BarWidget {
 
   function triggerCleanShm() {
     if (!cleanShmProc.running) cleanShmProc.running = true
+  }
+
+  function triggerRewarm() {
+    if (rewarmProc.running || root.rewarming) return
+    var bin = (root.statusData && root.statusData.shader_rewarm && root.statusData.shader_rewarm.bin)
+              ? String(root.statusData.shader_rewarm.bin)
+              : "shader-rewarm"
+    rewarmProc.command = [bin, "rewarm", "--all", "--prune-old"]
+    root.rewarming = true
+    rewarmProc.running = true
   }
 
   function triggerTroubleshoot(gameId) {
@@ -279,6 +290,15 @@ BarWidget {
     id: cleanShmProc
     command: [root.binPath, "clean-shm", "--json"]
     onExited: root.refreshAll()
+  }
+
+  Process {
+    id: rewarmProc
+    command: ["shader-rewarm", "rewarm", "--all", "--prune-old"]
+    onExited: {
+      root.rewarming = false
+      root.refreshAll()
+    }
   }
 
   Process {
@@ -1202,6 +1222,36 @@ BarWidget {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.triggerCleanShm()
+          }
+        }
+
+        Rectangle {
+          property int needRewarm: (root.statusData && root.statusData.shader_rewarm && root.statusData.shader_rewarm.available)
+                                   ? ((root.statusData.shader_rewarm.stale || 0) + (root.statusData.shader_rewarm.unwarmed || 0))
+                                   : 0
+          visible: root.rewarming || (needRewarm > 0 && !root.hasRunningGame)
+          radius: Style.space(6)
+          color: root.rewarming
+                 ? Qt.rgba(0.35, 0.72, 1.0, 0.22)
+                 : (rewarmArea.containsMouse ? Qt.rgba(0.95, 0.72, 0.25, 0.32) : Qt.rgba(0.95, 0.72, 0.25, 0.20))
+          implicitWidth: rewarmLbl.implicitWidth + Style.space(10)
+          implicitHeight: rewarmLbl.implicitHeight + Style.space(6)
+          Ui.PlainText {
+            id: rewarmLbl
+            anchors.centerIn: parent
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            text: root.rewarming
+                  ? ("\u{F0238} " + strings.t("action.rewarming"))
+                  : ("\u{F0238} " + strings.t("action.rewarm").arg(Commons.I18n.formatNumber(parent.needRewarm)))
+          }
+          MouseArea {
+            id: rewarmArea
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: !root.rewarming
+            cursorShape: root.rewarming ? Qt.BusyCursor : Qt.PointingHandCursor
+            onClicked: root.triggerRewarm()
           }
         }
 

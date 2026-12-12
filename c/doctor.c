@@ -272,6 +272,35 @@ void ow_run_doctor(const ow_status_t *st, const ow_gpu_probe_t *probe, ow_doctor
         ow_severity_t bs = ow_check_bg_services(bdet, sizeof(bdet), bhint, sizeof(bhint));
         add_check(doc, "bg_services", "Steam lean & background timers", bs, bdet, bhint);
     }
+
+    /* 14. Optional shader-rewarm cache warmth (zero coupling if not installed) */
+    if (st->shader_rewarm.available && st->shader_rewarm.total_games > 0) {
+        const ow_shader_rewarm_t *sr = &st->shader_rewarm;
+        uint64_t dead_mib = sr->dead_cache_bytes >> 20;
+        if (sr->stale_games > 0) {
+            snprintf(det, sizeof(det), "%d stale game(s) after GPU driver bump (%s)%s",
+                     sr->stale_games,
+                     sr->stale_names[0] ? sr->stale_names : "tracked",
+                     dead_mib >= 64 ? " + dead old-driver cache" : "");
+            add_check(doc, "shader_rewarm", "Shader cache warmth", OW_WARN, det,
+                      "Run `shader-rewarm rewarm --all --prune-old` or click Rewarm");
+        } else if (sr->unwarmed_games > 0) {
+            snprintf(det, sizeof(det), "%d game(s) with recorded .foz not yet prewarmed (%s)",
+                     sr->unwarmed_games,
+                     sr->stale_names[0] ? sr->stale_names : "tracked");
+            add_check(doc, "shader_rewarm", "Shader cache warmth", OW_WARN, det,
+                      "Run `shader-rewarm rewarm --all --prune-old` or click Rewarm");
+        } else if (dead_mib >= 256) {
+            snprintf(det, sizeof(det), "%d/%d game(s) warm · %llu MiB dead old-driver cache reclaimable",
+                     sr->warm_games, sr->total_games, (unsigned long long)dead_mib);
+            add_check(doc, "shader_rewarm", "Shader cache warmth", OW_PASS, det,
+                      "Run `shader-rewarm prune --all` to reclaim old-driver GLCache");
+        } else {
+            snprintf(det, sizeof(det), "%d/%d game(s) warm on active GPU driver",
+                     sr->warm_games, sr->total_games);
+            add_check(doc, "shader_rewarm", "Shader cache warmth", OW_PASS, det, "");
+        }
+    }
 }
 
 void ow_print_status_json(FILE *f, const ow_status_t *st) {
@@ -331,6 +360,18 @@ void ow_print_status_json(FILE *f, const ow_status_t *st) {
             st->shm.orphan_count,
             (unsigned long long)st->shm.orphan_bytes,
             (unsigned long long)(st->shm.orphan_bytes >> 20));
+
+    fputs("  \"shader_rewarm\": {", f);
+    fprintf(f, "\"available\": %s, \"bin\": ", st->shader_rewarm.available ? "true" : "false");
+    ow_json_str(f, st->shader_rewarm.bin_path);
+    fprintf(f, ", \"total\": %d, \"warm\": %d, \"stale\": %d, \"unwarmed\": %d, \"dead_cache_mib\": %llu, \"stale_names\": ",
+            st->shader_rewarm.total_games,
+            st->shader_rewarm.warm_games,
+            st->shader_rewarm.stale_games,
+            st->shader_rewarm.unwarmed_games,
+            (unsigned long long)(st->shader_rewarm.dead_cache_bytes >> 20));
+    ow_json_str(f, st->shader_rewarm.stale_names);
+    fputs("},\n", f);
 
     fputs("  \"focus\": {", f);
     fprintf(f, "\"active\": %s, \"is_game\": %s, \"pid\": %d, \"class\": ",

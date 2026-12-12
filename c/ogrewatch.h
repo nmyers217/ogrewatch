@@ -92,6 +92,17 @@ typedef struct {
     uint64_t orphan_bytes;
 } ow_shm_stats_t;
 
+typedef struct {
+    bool     available;
+    char     bin_path[OW_MAX_PATH];
+    int      total_games;
+    int      warm_games;
+    int      stale_games;
+    int      unwarmed_games;
+    uint64_t dead_cache_bytes;
+    char     stale_names[192];
+} ow_shader_rewarm_t;
+
 typedef enum {
     OW_PASS = 0,
     OW_WARN = 1,
@@ -190,6 +201,7 @@ typedef struct {
     ow_sys_t             sys;
     ow_focus_t           focus;
     ow_shm_stats_t       shm;
+    ow_shader_rewarm_t   shader_rewarm;
     ow_running_game_t    game;
     ow_profile_summary_t profiles[OW_MAX_PROFILES];
     size_t               profile_count;
@@ -231,6 +243,7 @@ ow_severity_t ow_check_kernel_vm(char *detail, size_t dcap, char *hint, size_t h
 ow_severity_t ow_check_power_and_cooling(const ow_sys_t *sys, bool is_nvidia, char *detail, size_t dcap, char *hint, size_t hcap);
 ow_severity_t ow_check_bg_services(char *detail, size_t dcap, char *hint, size_t hcap);
 bool ow_check_global_shader_cache_env(void);
+void ow_collect_shader_rewarm(ow_shader_rewarm_t *sr);
 bool ow_file_contains_bytes(const char *path, const char *needle);
 bool ow_files_differ(const char *path_a, const char *path_b);
 

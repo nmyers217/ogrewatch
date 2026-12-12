@@ -61,6 +61,8 @@
   "action.troubleshootSysDefault": "Troubleshoot system with default agent",
   "action.refresh": "Refresh now",
   "action.cleanShm": "Clean /dev/shm (%1 MiB)",
+  "action.rewarm": "Rewarm (%1)",
+  "action.rewarming": "Rewarming…",
   "action.copyJson": "Copy live JSON snapshot",
   "action.copied": "Copied JSON!"
 }
