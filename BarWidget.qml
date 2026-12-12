@@ -56,6 +56,13 @@ BarWidget {
     return Commons.I18n.formatNumber((Number(mib) || 0) / 1024.0, 1)
   }
 
+  function formatMemAuto(mib) {
+    var n = Number(mib) || 0
+    if (n >= 1024)
+      return strings.t("game.val.gib").arg(Commons.I18n.formatNumber(n / 1024.0, 1))
+    return strings.t("game.val.mib").arg(Commons.I18n.formatNumber(Math.round(n)))
+  }
+
   function formatUptime(sec) {
     var s = Math.max(0, Math.floor(Number(sec) || 0))
     var h = Math.floor(s / 3600)
@@ -1131,22 +1138,166 @@ BarWidget {
           }
         }
 
-        // System metrics only shown when expanded (or when no game is running)
-        Ui.PlainText {
-          visible: root.sysExpanded || !root.hasRunningGame
-          font.pixelSize: Style.font.caption
-          opacity: 0.72
+        // Clean breathable system metrics card (2 rows x 3 columns, zero cramping/truncation)
+        Rectangle {
+          id: sysStatsCard
+          visible: (root.sysExpanded || !root.hasRunningGame) && !!(root.statusData && root.statusData.memory && root.statusData.psi)
           Layout.fillWidth: true
-          elide: Text.ElideRight
-          text: root.statusData && root.statusData.memory && root.statusData.psi
-            ? strings.t("sys.ram")
-                .arg(root.formatGiB(root.statusData.memory.avail_mib))
-                .arg(root.formatGiB(root.statusData.memory.total_mib))
-                .arg(Commons.I18n.formatNumber(root.statusData.memory.swap_used_mib || 0))
-                .arg(Commons.I18n.formatNumber(root.statusData.psi.cpu_avg10 || 0, 1))
-                .arg(Commons.I18n.formatNumber(root.statusData.psi.mem_avg10 || 0, 1))
-                .arg(Commons.I18n.formatNumber(root.statusData.psi.io_avg10 || 0, 1))
-            : ""
+          Layout.topMargin: Style.space(2)
+          Layout.bottomMargin: Style.space(2)
+          radius: Style.space(6)
+          color: Qt.rgba(1, 1, 1, 0.04)
+          implicitHeight: sysStatsCol.implicitHeight + Style.space(16)
+
+          ColumnLayout {
+            id: sysStatsCol
+            anchors.fill: parent
+            anchors.margins: Style.space(8)
+            spacing: Style.space(8)
+
+            // Row 1: RAM Free | Swap Used | Thermals
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(10)
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                spacing: Style.space(2)
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  opacity: 0.55
+                  text: strings.t("sys.label.ramFree")
+                }
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  color: (root.statusData && root.statusData.memory && root.statusData.memory.avail_mib < 1536)
+                         ? "#f2b84b" : Commons.Color.popups.text
+                  text: root.statusData && root.statusData.memory
+                    ? strings.t("sys.val.ramFree")
+                        .arg(root.formatGiB(root.statusData.memory.avail_mib))
+                        .arg(root.formatGiB(root.statusData.memory.total_mib))
+                    : ""
+                }
+              }
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                spacing: Style.space(2)
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  opacity: 0.55
+                  text: strings.t("sys.label.swap")
+                }
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  color: (root.statusData && root.statusData.memory && (root.statusData.memory.swap_used_mib || 0) >= 2048)
+                         ? "#f2b84b" : Commons.Color.popups.text
+                  text: root.statusData && root.statusData.memory
+                    ? root.formatMemAuto(root.statusData.memory.swap_used_mib || 0)
+                    : ""
+                }
+              }
+
+              ColumnLayout {
+                visible: !!(root.statusData && root.statusData.thermal && (root.statusData.thermal.cpu_c > 0 || root.statusData.thermal.acpi_c > 0))
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                spacing: Style.space(2)
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  opacity: 0.55
+                  text: strings.t("sys.label.temp")
+                }
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  color: (root.statusData && root.statusData.thermal && (root.statusData.thermal.cpu_c >= 90 || root.statusData.thermal.acpi_c >= 80))
+                         ? "#f2b84b" : Commons.Color.popups.text
+                  text: root.statusData && root.statusData.thermal
+                    ? strings.t("sys.val.temp")
+                        .arg(Commons.I18n.formatNumber(root.statusData.thermal.cpu_c || 0))
+                        .arg(Commons.I18n.formatNumber(root.statusData.thermal.acpi_c || 0))
+                    : ""
+                }
+              }
+            }
+
+            Rectangle {
+              Layout.fillWidth: true
+              height: 1
+              color: Qt.rgba(1, 1, 1, 0.06)
+            }
+
+            // Row 2: PSI Stalls (CPU | Memory | IO)
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: Style.space(10)
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                spacing: Style.space(2)
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  opacity: 0.55
+                  text: strings.t("sys.label.psiCpu")
+                }
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  color: (root.statusData && root.statusData.psi && (root.statusData.psi.cpu_avg10 || 0) >= 10.0)
+                         ? "#f2b84b" : Commons.Color.popups.text
+                  text: root.statusData && root.statusData.psi
+                    ? strings.t("game.val.pct").arg(Commons.I18n.formatNumber(root.statusData.psi.cpu_avg10 || 0, 1))
+                    : ""
+                }
+              }
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                spacing: Style.space(2)
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  opacity: 0.55
+                  text: strings.t("sys.label.psiMem")
+                }
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  color: (root.statusData && root.statusData.psi && (root.statusData.psi.mem_avg10 || 0) >= 5.0)
+                         ? "#f2b84b" : Commons.Color.popups.text
+                  text: root.statusData && root.statusData.psi
+                    ? strings.t("game.val.pct").arg(Commons.I18n.formatNumber(root.statusData.psi.mem_avg10 || 0, 1))
+                    : ""
+                }
+              }
+
+              ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                spacing: Style.space(2)
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  opacity: 0.55
+                  text: strings.t("sys.label.psiIo")
+                }
+                Ui.PlainText {
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                  color: (root.statusData && root.statusData.psi && (root.statusData.psi.io_avg10 || 0) >= 10.0)
+                         ? "#f2b84b" : Commons.Color.popups.text
+                  text: root.statusData && root.statusData.psi
+                    ? strings.t("game.val.pct").arg(Commons.I18n.formatNumber(root.statusData.psi.io_avg10 || 0, 1))
+                    : ""
+                }
+              }
+            }
+          }
         }
 
         Repeater {
