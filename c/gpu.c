@@ -270,6 +270,7 @@ void ow_scan_dmem_scopes(ow_status_t *st) {
 static bool is_compositor_proc(const char *name) {
     return strstr(name, "Hyprland") != NULL ||
            strstr(name, "Xwayland") != NULL ||
+           strstr(name, "quickshell") != NULL ||
            strstr(name, "kwin") != NULL ||
            strstr(name, "sway") != NULL ||
            strstr(name, "gnome-shell") != NULL;

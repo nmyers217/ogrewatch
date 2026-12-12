@@ -4,7 +4,7 @@
 
 Built straight into your [Omarchy](https://omarchy.org) bar, **Ogrewatch** is a static C11 gaming & GPU health sentinel designed for both humans and AI coding agents. Instead of spending your weekend decoding ProtonDB threads, hunting down silent regressions after kernel/driver/game updates, or running 20 terminal commands when your framerate falls off a cliff mid-map, Ogrewatch watches your live game, GPU(s), and every optimization you and your agent have ever built — then hands your default Omarchy agent a fresh, structured diagnostic snapshot in **one click** the moment anything drifts.
 
-> ⚡ **Zero-Dependency Static C11 (`musl`):** **`312 KiB` `VmRSS`** (`164 KiB` `Private_Dirty`), **`0 B` VRAM**, **`0` shared libraries** (`ldd`: *not a dynamic executable*), **`0%` idle CPU**, and a single **`150 KiB`** static Linux binary.
+> ⚡ **Zero-Dependency Static C11 (`musl`):** **`312 KiB` `VmRSS`** (`164 KiB` `Private_Dirty`), **`0 B` VRAM**, **`0` shared libraries** (`ldd`: *not a dynamic executable*), **`0%` idle CPU**, and a single **`158 KiB`** static Linux binary.
 
 <table>
   <tr>
@@ -50,7 +50,7 @@ Getting a demanding game running like butter on Linux used to mean becoming a pa
 - **Auto-discovered GPU bars:** Discovers every GPU via Linux cgroup v2 `dmem` and `/sys/class/drm` with zero NVML linking — showing your GPU's VRAM and spillover state on single-GPU desktops, or both `dGPU` and `iGPU` (VRAM + GTT) side-by-side on hybrid systems.
 - **Readable 2×3 System Stats card:** Shows `RAM Free`, `Swap Used` (auto `MiB`/`GiB`), `CPU / ACPI` thermals, and `CPU / Mem / IO Stall` (PSI) in a clean aligned grid with amber threshold highlights instead of cramped single-line readouts.
 - **Adaptive system health checks** (auto-collapsed when passing, auto-expanded on any `WARN`/`FAIL`, skipping checks that don't apply to your hardware):
-  - **GPU & compositor health:** cgroup v2 `dmem` delegation, live Hyprland VRR/cursor/scanout rules, stray non-game dGPU VRAM consumers (ignoring offline `fossilize_replay`), focus-gated PCIe VRAM spillover (zero false alerts when idle or alt-tabbed), plus automatic hybrid iGPU offload & cross-GPU DMA-BUF checks when both an iGPU and dGPU are present.
+  - **GPU & compositor health:** cgroup v2 `dmem` delegation (including `app-graphical.slice` and non-fatal `ExecStartPost=-` login-safety verification), live Hyprland VRR/cursor/scanout rules, stray non-game dGPU VRAM consumers (ignoring compositor/shell processes and offline `fossilize_replay`), focus-gated PCIe VRAM spillover (zero false alerts when idle or alt-tabbed), plus automatic hybrid iGPU offload guards (catching pre-compositor Mesa EGL login crashes, `DRI_PRIME=1` Vulkan GPU 0 hijacks, missing `UWSM_APP_UNIT_TYPE=service`, and compositor `UnsetEnvironment` isolation) & cross-GPU DMA-BUF checks when both an iGPU and dGPU are present.
   - **Kernel, memory & storage:** scheduler/VM/THP/`ntsync` sanity, Btrfs readahead tuning (on Btrfs systems), swap/`zram`/`zswap` & cgroup `memory.low` guards, global NoCoW shader caches, live RAM/PSI stalls, and orphaned Steam `/dev/shm` leak cleanup.
   - **Power, thermals & audio:** adapts automatically to whatever platform profile, DKMS modules, fan/power daemons, PipeWire quantum config, and background timers exist on the host.
   - **Optional shader-cache warmth (`shader-rewarm`):** If [`shader-rewarm`](https://github.com/nmyers217/shader-rewarm) is installed, Ogrewatch checks `shader-rewarm status --json` to warn when a GPU driver bump makes a game's Fossilize shader cache stale (or when newly recorded `.foz` pipelines are unwarmed) and surfaces a one-click **`Rewarm`** pill in the footer (zero coupling, zero forks, and zero UI when `shader-rewarm` is not installed or all games are warm).
@@ -67,7 +67,7 @@ Measured live on Omarchy Linux while actively tracking a running DX12 game at 99
 | **Daemon `Private_Dirty` / `VmSwap`** | **`164 KiB`** / **`0 KiB`** |
 | **Daemon GPU VRAM** | **`0 B`** |
 | **Daemon CPU (idle & event-driven)** | **`0%`** (`1` thread, `poll()` on Hyprland `.socket2.sock`) |
-| **Static binary size** | **`150 KiB`** (`musl-gcc -static -Os`, stripped) |
+| **Static binary size** | **`158 KiB`** (`musl-gcc -static -Os`, stripped) |
 | **Dynamic `.so` dependencies (`ldd`)** | **`0`** *(not a dynamic executable — no `glibc`, no NVML)* |
 | **CLI speed (`status` / `game` / `doctor --fast`)** | **`122 ms`** / **`133 ms`** / **`157 ms`** |
 
@@ -77,7 +77,7 @@ Measured live on Omarchy Linux while actively tracking a running DX12 game at 99
 
 ### What you need
 - 🖥️ **Omarchy 4.5+** (Hyprland + Quickshell)
-- 🛠️ **`musl` + `make`** *(optional on `x86_64` — ships with a verified static `150 KiB` binary in `bin/ogrewatch`, or rebuild locally in `<1s` with `make -C c`)*
+- 🛠️ **`musl` + `make`** *(optional on `x86_64` — ships with a verified static `158 KiB` binary in `bin/ogrewatch`, or rebuild locally in `<1s` with `make -C c`)*
 - 📊 **`nvidia-smi`** *(optional — used on-demand for NVIDIA clocks/power/BAR1/`rxpci` spillover probes; zero link-time dependency and works cleanly on AMD/Intel GPUs without it)*
 - 🔥 **`shader-rewarm`** *(optional — if installed on `PATH` or `~/.local/bin/shader-rewarm`, adds stale shader-cache detection after GPU driver upgrades and a one-click `Rewarm` pill)*
 

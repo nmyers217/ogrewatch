@@ -37,34 +37,18 @@ void ow_run_doctor(const ow_status_t *st, const ow_gpu_probe_t *probe, ow_doctor
     memset(doc, 0, sizeof(*doc));
     char det[256];
 
-    /* 1. cgroup v2 dmem delegation */
-    if (st->dmem_delegated) {
-        add_check(doc, "dmem_delegation", "cgroup v2 dmem delegation", OW_PASS,
-                  "dmem controller delegated into user app.slice", "");
-    } else {
-        add_check(doc, "dmem_delegation", "cgroup v2 dmem delegation", OW_WARN,
-                  "dmem not delegated to user app.slice",
-                  "Run /usr/local/bin/dmem-delegate and verify user@.service.d/40-dmem-delegate.conf");
+    /* 1. cgroup v2 dmem delegation + non-fatal login hook guard */
+    {
+        char ddet[256], dhint[256];
+        ow_severity_t ds = ow_check_dmem_health(ddet, sizeof(ddet), dhint, sizeof(dhint));
+        add_check(doc, "dmem_delegation", "cgroup v2 dmem delegation", ds, ddet, dhint);
     }
 
-    /* 2. Hybrid iGPU desktop offload */
-    if (st->igpu_idx >= 0 && st->dgpu_idx >= 0) {
-        if (st->hybrid_env_active) {
-            const ow_gpu_t *ig = &st->gpus[st->igpu_idx];
-            snprintf(det, sizeof(det), "Desktop default on %s iGPU (%llu/%llu MiB VRAM, %llu MiB GTT)",
-                     ig->vendor_name,
-                     (unsigned long long)(ig->vram_used_bytes >> 20),
-                     (unsigned long long)(ig->vram_total_bytes >> 20),
-                     (unsigned long long)(ig->gtt_used_bytes >> 20));
-            add_check(doc, "hybrid_offload", "Hybrid iGPU desktop offload", OW_PASS, det, "");
-        } else {
-            add_check(doc, "hybrid_offload", "Hybrid iGPU desktop offload", OW_WARN,
-                      "Secondary iGPU detected but desktop EGL/DRI_PRIME offload is not active",
-                      "Enable dynamic Mesa iGPU env defaults in ~/.config/hypr/hyprland.lua");
-        }
-    } else {
-        add_check(doc, "hybrid_offload", "Hybrid iGPU desktop offload", OW_PASS,
-                  "Single-GPU system (hybrid offload not applicable)", "");
+    /* 2. Hybrid iGPU desktop offload + anti-brick & Vulkan isolation guards */
+    {
+        char hdet[256], hhint[256];
+        ow_severity_t hs = ow_check_hybrid_health(st, hdet, sizeof(hdet), hhint, sizeof(hhint));
+        add_check(doc, "hybrid_offload", "Hybrid iGPU desktop offload", hs, hdet, hhint);
     }
 
     /* 3. Hyprland external-only DMA-BUF support (required for AMD/Intel iGPU -> NVIDIA compositor) */

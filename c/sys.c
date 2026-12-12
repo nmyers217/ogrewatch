@@ -347,20 +347,440 @@ bool ow_check_dmem_delegated(void) {
     return strstr(buf, "dmem") != NULL;
 }
 
+static bool has_fatal_dmem_execstartpost(char *bad_file, size_t bcap) {
+    if (bad_file && bcap > 0) bad_file[0] = '\0';
+    DIR *d = opendir("/etc/systemd/system/user@.service.d");
+    if (!d)
+        return false;
+    bool found_fatal = false;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        size_t len = strlen(de->d_name);
+        if (len < 6 || strcmp(de->d_name + len - 5, ".conf") != 0)
+            continue;
+        char path[OW_MAX_PATH], buf[4096];
+        int pn = snprintf(path, sizeof(path), "/etc/systemd/system/user@.service.d/%s", de->d_name);
+        if (pn < 0 || (size_t)pn >= sizeof(path))
+            continue;
+        struct stat sb;
+        if (stat(path, &sb) != 0 || !S_ISREG(sb.st_mode))
+            continue;
+        if (!ow_read_file(path, buf, sizeof(buf)))
+            continue;
+        char *save = NULL;
+        for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            while (*line == ' ' || *line == '\t') line++;
+            if (line[0] == '#' || line[0] == ';')
+                continue;
+            if (strncmp(line, "ExecStartPost=", 14) != 0)
+                continue;
+            const char *rhs = line + 14;
+            if (strstr(rhs, "dmem-delegate") == NULL)
+                continue;
+            /* Systemd special prefixes appear before the binary path: -, +, !, @, : */
+            bool has_ignore_err = false;
+            for (const char *p = rhs; *p && *p != '/' && !isspace((unsigned char)*p); p++) {
+                if (*p == '-') {
+                    has_ignore_err = true;
+                    break;
+                }
+            }
+            if (!has_ignore_err) {
+                found_fatal = true;
+                if (bad_file && bcap > 0)
+                    snprintf(bad_file, bcap, "%s", path);
+                break;
+            }
+        }
+        if (found_fatal)
+            break;
+    }
+    closedir(d);
+    return found_fatal;
+}
+
+ow_severity_t ow_check_dmem_health(char *detail, size_t dcap, char *hint, size_t hcap) {
+    char bad_file[OW_MAX_PATH];
+    if (has_fatal_dmem_execstartpost(bad_file, sizeof(bad_file))) {
+        snprintf(detail, dcap, "Fatal ExecStartPost= without '-' in %s (can abort user@.service login!)", bad_file);
+        snprintf(hint, hcap, "Use ExecStartPost=-+/usr/local/bin/dmem-delegate %%i so errors can never break login");
+        return OW_FAIL;
+    }
+
+    unsigned uid = (unsigned)getuid();
+    char p[OW_MAX_PATH], buf[256];
+    snprintf(p, sizeof(p), "/sys/fs/cgroup/user.slice/user-%u.slice/user@%u.service/app.slice/cgroup.subtree_control", uid, uid);
+    if (!ow_read_file(p, buf, sizeof(buf)) || strstr(buf, "dmem") == NULL) {
+        snprintf(detail, dcap, "dmem not delegated to user app.slice");
+        snprintf(hint, hcap, "Run /usr/local/bin/dmem-delegate and verify user@.service.d/40-dmem-delegate.conf");
+        return OW_WARN;
+    }
+
+    snprintf(p, sizeof(p), "/sys/fs/cgroup/user.slice/user-%u.slice/user@%u.service/app.slice/app-graphical.slice/cgroup.subtree_control", uid, uid);
+    if (ow_read_file(p, buf, sizeof(buf))) {
+        if (strstr(buf, "dmem") == NULL) {
+            snprintf(detail, dcap, "dmem in app.slice, but missing in app-graphical.slice (no per-app dmem.current)");
+            snprintf(hint, hcap, "Enable dmem-app-graphical.service (systemd --user) to write +dmem to app-graphical.slice");
+            return OW_WARN;
+        }
+        snprintf(detail, dcap, "dmem delegated through app.slice -> app-graphical.slice (non-fatal login hook)");
+        hint[0] = '\0';
+        return OW_PASS;
+    }
+
+    snprintf(detail, dcap, "dmem controller delegated into user app.slice (non-fatal login hook)");
+    hint[0] = '\0';
+    return OW_PASS;
+}
+
+static bool extract_env_value(const char *env_dump, const char *key, char *out, size_t cap) {
+    if (!env_dump || !key || !out || cap == 0)
+        return false;
+    out[0] = '\0';
+    size_t klen = strlen(key);
+    const char *p = env_dump;
+    while (p && *p) {
+        const char *nl = strchr(p, '\n');
+        size_t llen = nl ? (size_t)(nl - p) : strlen(p);
+        if (llen > klen + 1 && strncmp(p, key, klen) == 0 && p[klen] == '=') {
+            size_t vlen = llen - klen - 1;
+            if (vlen >= cap) vlen = cap - 1;
+            memcpy(out, p + klen + 1, vlen);
+            out[vlen] = '\0';
+            return true;
+        }
+        p = nl ? nl + 1 : NULL;
+    }
+    return false;
+}
+
+static bool is_valid_dri_prime(const char *val) {
+    if (!val || !val[0])
+        return false;
+    return strcmp(val, "1") == 0 || strncmp(val, "pci-", 4) == 0;
+}
+
 bool ow_check_hybrid_env(void) {
     const char *egl   = getenv("__EGL_VENDOR_LIBRARY_FILENAMES");
     const char *prime = getenv("DRI_PRIME");
-    if (egl && strstr(egl, "mesa") && prime && strcmp(prime, "1") == 0)
+    if (egl && strstr(egl, "mesa") && is_valid_dri_prime(prime))
         return true;
 
     /* Fallback: check systemd --user environment via systemctl --user show-environment */
     const char *const argv[] = { "systemctl", "--user", "show-environment", NULL };
     char out[8192];
     if (ow_run_cmd_capture(argv, out, sizeof(out), 1500)) {
-        if (strstr(out, "DRI_PRIME=1") != NULL && strstr(out, "mesa") != NULL)
+        char egl_v[256], prime_v[128];
+        if (extract_env_value(out, "__EGL_VENDOR_LIBRARY_FILENAMES", egl_v, sizeof(egl_v)) &&
+            strstr(egl_v, "mesa") != NULL &&
+            extract_env_value(out, "DRI_PRIME", prime_v, sizeof(prime_v)) &&
+            is_valid_dri_prime(prime_v)) {
             return true;
+        }
     }
     return false;
+}
+
+/* Scan ~/.config/hypr Lua and conf files for active (non-commented) __EGL_VENDOR_LIBRARY_FILENAMES.
+ * Setting Mesa EGL inside Hyprland's config crashes NVIDIA Hyprland during cold-boot EGL init. */
+static bool hypr_config_has_active_mesa_egl(char *hit_file, size_t hcap) {
+    if (hit_file && hcap > 0) hit_file[0] = '\0';
+    const char *home = getenv("HOME");
+    if (!home || !home[0])
+        return false;
+    char dirp[OW_MAX_PATH];
+    snprintf(dirp, sizeof(dirp), "%s/.config/hypr", home);
+    DIR *d = opendir(dirp);
+    if (!d)
+        return false;
+    bool found = false;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        size_t len = strlen(de->d_name);
+        bool is_lua  = (len > 4 && strcmp(de->d_name + len - 4, ".lua") == 0);
+        bool is_conf = (len > 5 && strcmp(de->d_name + len - 5, ".conf") == 0);
+        if (!is_lua && !is_conf)
+            continue;
+        char path[OW_MAX_PATH], buf[16384];
+        int pn = snprintf(path, sizeof(path), "%s/%s", dirp, de->d_name);
+        if (pn < 0 || (size_t)pn >= sizeof(path))
+            continue;
+        struct stat sb;
+        if (stat(path, &sb) != 0 || !S_ISREG(sb.st_mode))
+            continue;
+        if (!ow_read_file(path, buf, sizeof(buf)))
+            continue;
+        bool in_lua_block = false;
+        char *save = NULL;
+        for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            char *s = line;
+            while (*s == ' ' || *s == '\t') s++;
+            if (is_lua) {
+                if (in_lua_block) {
+                    if (strstr(s, "]]") != NULL)
+                        in_lua_block = false;
+                    continue;
+                }
+                if (strncmp(s, "--[[", 4) == 0) {
+                    if (strstr(s + 4, "]]") == NULL)
+                        in_lua_block = true;
+                    continue;
+                }
+                if (strncmp(s, "--", 2) == 0)
+                    continue;
+            } else {
+                if (s[0] == '#')
+                    continue;
+            }
+            if (strstr(s, "__EGL_VENDOR_LIBRARY_FILENAMES") != NULL) {
+                found = true;
+                if (hit_file && hcap > 0)
+                    snprintf(hit_file, hcap, "~/.config/hypr/%s", de->d_name);
+                break;
+            }
+        }
+        if (found)
+            break;
+    }
+    closedir(d);
+    return found;
+}
+
+static bool compositor_has_unset_guard(void) {
+    const char *home = getenv("HOME");
+    if (!home || !home[0])
+        return false;
+    char dirp[OW_MAX_PATH];
+    snprintf(dirp, sizeof(dirp), "%s/.config/systemd/user/wayland-wm@hyprland.desktop.service.d", home);
+    DIR *d = opendir(dirp);
+    if (!d)
+        return false;
+    bool ok = false;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        size_t len = strlen(de->d_name);
+        if (len < 6 || strcmp(de->d_name + len - 5, ".conf") != 0)
+            continue;
+        char path[OW_MAX_PATH], buf[4096];
+        int pn = snprintf(path, sizeof(path), "%s/%s", dirp, de->d_name);
+        if (pn < 0 || (size_t)pn >= sizeof(path))
+            continue;
+        struct stat sb;
+        if (stat(path, &sb) != 0 || !S_ISREG(sb.st_mode))
+            continue;
+        if (!ow_read_file(path, buf, sizeof(buf)))
+            continue;
+        char *save = NULL;
+        for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            while (*line == ' ' || *line == '\t') line++;
+            if (line[0] == '#' || line[0] == ';')
+                continue;
+            if (strncmp(line, "UnsetEnvironment=", 17) == 0 &&
+                strstr(line + 17, "__EGL_VENDOR_LIBRARY_FILENAMES") != NULL) {
+                ok = true;
+                break;
+            }
+        }
+        if (ok)
+            break;
+    }
+    closedir(d);
+    return ok;
+}
+
+/* Check if ~/.config/uwsm/env.d sets __EGL_VENDOR_LIBRARY_FILENAMES without a compositor UnsetEnvironment guard. */
+static bool uwsm_env_d_has_unguarded_mesa_egl(bool has_unset_guard, char *hit_file, size_t hcap) {
+    if (hit_file && hcap > 0) hit_file[0] = '\0';
+    if (has_unset_guard)
+        return false;
+    const char *home = getenv("HOME");
+    if (!home || !home[0])
+        return false;
+    char dirp[OW_MAX_PATH];
+    snprintf(dirp, sizeof(dirp), "%s/.config/uwsm/env.d", home);
+    DIR *d = opendir(dirp);
+    if (!d)
+        return false;
+    bool found = false;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (de->d_name[0] == '.')
+            continue;
+        size_t len = strlen(de->d_name);
+        if ((len > 4 && strcmp(de->d_name + len - 4, ".bak") == 0) ||
+            (len > 1 && de->d_name[len - 1] == '~') ||
+            (len > 9 && strcmp(de->d_name + len - 9, ".disabled") == 0))
+            continue;
+        char path[OW_MAX_PATH], buf[8192];
+        int pn = snprintf(path, sizeof(path), "%s/%s", dirp, de->d_name);
+        if (pn < 0 || (size_t)pn >= sizeof(path))
+            continue;
+        struct stat sb;
+        if (stat(path, &sb) != 0 || !S_ISREG(sb.st_mode))
+            continue;
+        if (!ow_read_file(path, buf, sizeof(buf)))
+            continue;
+        char *save = NULL;
+        for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            while (*line == ' ' || *line == '\t') line++;
+            if (line[0] == '#')
+                continue;
+            if (strstr(line, "__EGL_VENDOR_LIBRARY_FILENAMES") != NULL) {
+                found = true;
+                if (hit_file && hcap > 0)
+                    snprintf(hit_file, hcap, "~/.config/uwsm/env.d/%s", de->d_name);
+                break;
+            }
+        }
+        if (found)
+            break;
+    }
+    closedir(d);
+    return found;
+}
+
+static bool hyprland_environ_has_mesa_egl(void) {
+    DIR *proc = opendir("/proc");
+    if (!proc)
+        return false;
+    bool poisoned = false;
+    struct dirent *de;
+    while ((de = readdir(proc)) != NULL) {
+        if (!isdigit((unsigned char)de->d_name[0]))
+            continue;
+        char comm_p[64], comm[64];
+        snprintf(comm_p, sizeof(comm_p), "/proc/%s/comm", de->d_name);
+        if (!ow_read_file(comm_p, comm, sizeof(comm)))
+            continue;
+        ow_trim(comm);
+        if (strcmp(comm, "Hyprland") != 0)
+            continue;
+        char env_p[64];
+        snprintf(env_p, sizeof(env_p), "/proc/%s/environ", de->d_name);
+        int fd = open(env_p, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0)
+            continue;
+        struct stat sb;
+        if (fstat(fd, &sb) != 0 || sb.st_uid != getuid()) {
+            close(fd);
+            continue;
+        }
+        char ebuf[16384];
+        ssize_t n = read(fd, ebuf, sizeof(ebuf) - 1);
+        close(fd);
+        if (n > 0) {
+            ebuf[n] = '\0';
+            for (ssize_t i = 0; i < n; ) {
+                const char *entry = ebuf + i;
+                size_t elen = strlen(entry);
+                if (strncmp(entry, "__EGL_VENDOR_LIBRARY_FILENAMES=", 31) == 0 &&
+                    strstr(entry + 31, "mesa") != NULL) {
+                    poisoned = true;
+                    break;
+                }
+                i += (ssize_t)elen + 1;
+            }
+        }
+        break;
+    }
+    closedir(proc);
+    return poisoned;
+}
+
+ow_severity_t ow_check_hybrid_health(const ow_status_t *st, char *detail, size_t dcap, char *hint, size_t hcap) {
+    if (st->igpu_idx < 0 || st->dgpu_idx < 0) {
+        snprintf(detail, dcap, "Single-GPU system (hybrid offload not applicable)");
+        hint[0] = '\0';
+        return OW_PASS;
+    }
+
+    const ow_gpu_t *dg = &st->gpus[st->dgpu_idx];
+    const ow_gpu_t *ig = &st->gpus[st->igpu_idx];
+    bool has_unset_guard = compositor_has_unset_guard();
+
+    /* 1. Anti-brick guards: pre-compositor Mesa EGL breaks NVIDIA Hyprland cold boot */
+    if (dg->vendor_id == 0x10de) {
+        char hit[OW_MAX_PATH];
+        if (hypr_config_has_active_mesa_egl(hit, sizeof(hit))) {
+            snprintf(detail, dcap, "Active __EGL_VENDOR_LIBRARY_FILENAMES in %s will crash NVIDIA Hyprland on login!", hit);
+            snprintf(hint, hcap, "Remove Mesa EGL from Hyprland config; use post-compositor igpu-offload-env.service instead");
+            return OW_FAIL;
+        }
+        if (uwsm_env_d_has_unguarded_mesa_egl(has_unset_guard, hit, sizeof(hit))) {
+            snprintf(detail, dcap, "Unguarded __EGL_VENDOR_LIBRARY_FILENAMES in %s will crash NVIDIA Hyprland on login!", hit);
+            snprintf(hint, hcap, "Move offload to post-compositor igpu-offload-env.service + UnsetEnvironment drop-in on wayland-wm@");
+            return OW_FAIL;
+        }
+        if (hyprland_environ_has_mesa_egl()) {
+            snprintf(detail, dcap, "Live Hyprland process has Mesa __EGL_VENDOR_LIBRARY_FILENAMES in its environ");
+            snprintf(hint, hcap, "Isolate compositor via wayland-wm@hyprland.desktop.service.d/10-compositor-dgpu.conf");
+            return OW_FAIL;
+        }
+    }
+
+    /* 2. Inspect systemd --user environment */
+    const char *const argv[] = { "systemctl", "--user", "show-environment", NULL };
+    char out[8192];
+    char egl_v[256] = "", prime_v[128] = "", vk_v[64] = "", unit_v[32] = "";
+    bool have_sd = ow_run_cmd_capture(argv, out, sizeof(out), 1500);
+    if (have_sd) {
+        extract_env_value(out, "__EGL_VENDOR_LIBRARY_FILENAMES", egl_v, sizeof(egl_v));
+        extract_env_value(out, "DRI_PRIME", prime_v, sizeof(prime_v));
+        extract_env_value(out, "MESA_VK_DEVICE_SELECT", vk_v, sizeof(vk_v));
+        extract_env_value(out, "UWSM_APP_UNIT_TYPE", unit_v, sizeof(unit_v));
+    }
+
+    if (strstr(egl_v, "mesa") == NULL || !is_valid_dri_prime(prime_v)) {
+        snprintf(detail, dcap, "Secondary %s iGPU detected but post-compositor Mesa offload is not active", ig->vendor_name);
+        snprintf(hint, hcap, "Enable igpu-offload-env.service (systemd --user) with UWSM_APP_UNIT_TYPE=service");
+        return OW_WARN;
+    }
+
+    /* 3. Catch DRI_PRIME=1 Vulkan GPU 0 hijack */
+    if (strcmp(prime_v, "1") == 0) {
+        snprintf(detail, dcap, "DRI_PRIME=1 hijacks Vulkan GPU 0 onto %s iGPU even with MESA_VK_DEVICE_SELECT", ig->vendor_name);
+        snprintf(hint, hcap, "Set DRI_PRIME=pci-<igpu_slot> in igpu-offload-env so EGL/GLX use iGPU while Vulkan stays on dGPU");
+        return OW_WARN;
+    }
+
+    /* 4. Verify MESA_VK_DEVICE_SELECT points to dGPU */
+    char want_vk[32];
+    snprintf(want_vk, sizeof(want_vk), "%04x:%04x", dg->vendor_id, dg->device_id);
+    if (strncasecmp(vk_v, want_vk, strlen(want_vk)) != 0) {
+        snprintf(detail, dcap, "MESA_VK_DEVICE_SELECT='%s' does not match dGPU (%s)", vk_v[0] ? vk_v : "unset", want_vk);
+        snprintf(hint, hcap, "Set MESA_VK_DEVICE_SELECT=%s in igpu-offload-env so Vulkan games default to dGPU", want_vk);
+        return OW_WARN;
+    }
+
+    /* 5. On UWSM sessions, verify UWSM_APP_UNIT_TYPE=service & compositor UnsetEnvironment guard */
+    char uwsm_pipe[OW_MAX_PATH];
+    const char *xdg_rt = getenv("XDG_RUNTIME_DIR");
+    bool is_uwsm = false;
+    if (xdg_rt && xdg_rt[0]) {
+        snprintf(uwsm_pipe, sizeof(uwsm_pipe), "%s/uwsm-app-daemon-in", xdg_rt);
+        struct stat sb;
+        if (stat(uwsm_pipe, &sb) == 0)
+            is_uwsm = true;
+    }
+    if (is_uwsm && strcmp(unit_v, "service") != 0) {
+        snprintf(detail, dcap, "UWSM_APP_UNIT_TYPE='%s' (not 'service'): uwsm-app scopes skip systemd --user iGPU offload",
+                 unit_v[0] ? unit_v : "scope");
+        snprintf(hint, hcap, "Export UWSM_APP_UNIT_TYPE=service in igpu-offload-env before wayland-wm-app-daemon.service");
+        return OW_WARN;
+    }
+    if (is_uwsm && dg->vendor_id == 0x10de && !has_unset_guard) {
+        snprintf(detail, dcap, "Missing UnsetEnvironment guard on wayland-wm@hyprland.desktop.service");
+        snprintf(hint, hcap, "Add ~/.config/systemd/user/wayland-wm@hyprland.desktop.service.d/10-compositor-dgpu.conf");
+        return OW_WARN;
+    }
+
+    snprintf(detail, dcap, "Desktop on %s iGPU (%llu/%llu MiB VRAM, %llu MiB GTT); compositor isolated, Vulkan -> dGPU",
+             ig->vendor_name,
+             (unsigned long long)(ig->vram_used_bytes >> 20),
+             (unsigned long long)(ig->vram_total_bytes >> 20),
+             (unsigned long long)(ig->gtt_used_bytes >> 20));
+    hint[0] = '\0';
+    return OW_PASS;
 }
 
 int ow_check_btrfs_readahead(int *max_kb, int *count) {
