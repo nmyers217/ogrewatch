@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "ogremagi.ogrewatch",
+  "name": "Ogrewatch",
+  "version": "0.3.0",
+  "author": "ogremagi",
+  "license": "MIT",
+  "description": "Two-headed static musl C11 gaming & dual-GPU sentinel — live game telemetry, per-game registered checklists, PCIe spillover watch, and one-click Omarchy agent troubleshooting",
+  "kinds": ["bar-widget"],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Ogrewatch",
+    "description": "Live game telemetry, per-game checklists, and dual-GPU VRAM watch",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

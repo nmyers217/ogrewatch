@@ -1,0 +1,15 @@
+[Unit]
+Description=Ogrewatch dual-GPU & gaming health sentinel daemon
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.config/omarchy/plugins/ogremagi.ogrewatch/bin/ogrewatch daemon
+Restart=on-failure
+RestartSec=2
+MemoryMax=4M
+Nice=10
+
+[Install]
+WantedBy=graphical-session.target

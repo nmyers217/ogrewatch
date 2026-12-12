@@ -1,0 +1,62 @@
+{
+  "id": "2694490",
+  "name": "Path of Exile 2",
+  "appid": "2694490",
+  "match_class": "steam_app_2694490",
+  "match_exe": "PathOfExileSteam.exe",
+  "vram_warn_mib": 6200,
+  "swap_warn_mib": 512,
+  "rxpci_spill_mb_s": 400,
+  "patch_checks": [
+    "Wine LMDB patch (ntdll.so)|~/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-x86_64/files/lib/wine/x86_64-unix/ntdll.so|diff_orig|loaded",
+    "Wine Wayland WSI patch (win32u.so)|~/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-x86_64/files/lib/wine/x86_64-unix/win32u.so|diff_orig|loaded",
+    "DXVK WDDM VRAM budget patch (dxgi.dll)|~/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-x86_64/files/lib/wine/dxvk/x86_64-windows/dxgi.dll|diff_orig|",
+    "Prefix dxgi.dll WDDM budget active|~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/windows/system32/dxgi.dll|contains|WDDM dynamic VRAM budget"
+  ],
+  "nocow_paths": [
+    "~/.cache/nvidia/poe2-dx12",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/AppData/Local/Path of Exile 2",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/AppData/Local/Path of Exile 2/Pipelines/data.mdb",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/AppData/Local/Path of Exile 2/Shaders/data.mdb"
+  ],
+  "required_env": [
+    "MALLOC_ARENA_MAX=4",
+    "DXVK_CONFIG_FILE~compatdata/2694490/dxvk.conf",
+    "SteamDeck=0",
+    "PROTON_ENABLE_WAYLAND=1",
+    "PROTON_HIDE_APU=1",
+    "VK_DRIVER_FILES~nvidia_icd.json",
+    "VK_LOADER_LAYERS_DISABLE~VK_LAYER_MESA_device_select",
+    "DISABLE_VK_LAYER_VALVE_steam_overlay_1=1",
+    "__GL_SHADER_DISK_CACHE_PATH~poe2-dx12",
+    "VKD3D_SHADER_CACHE_PATH=0",
+    "VKD3D_CONFIG~pipeline_library_app_cache",
+    "VKD3D_CONFIG~no_upload_hvv",
+    "PROTON_ENABLE_NVAPI=1"
+  ],
+  "required_args": [
+    "--enable-dx12-pso-cache",
+    "--24h2-mt",
+    "--nologo"
+  ],
+  "config_checks": [
+    "~/.local/share/Steam/steamapps/compatdata/2694490/dxvk.conf|dxgi.maxDeviceMemory|4800",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/dxvk.conf|dxgi.maxSharedMemory|4096",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|renderer_type|DirectX12",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|triple_buffering|false",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|confine_mouse_to_window|true",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|framerate_limit|144",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|use_dynamic_resolution|true",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|use_dynamic_particle_culling2|true",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|reflex_mode|LowLatencyWithBoost",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|reverb_enabled2|false",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|channel_count|low",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|shadow_type|Low",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|light_quality|1",
+    "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|texture_quality|High"
+  ],
+  "log_path": "~/.local/share/Steam/steamapps/common/Path of Exile 2/logs/Client.txt",
+  "log_session_marker": "***** LOG FILE OPENING *****",
+  "log_error_pattern": "Insufficient VRAM",
+  "log_load_pattern": "[LOADING SCREEN]"
+}
