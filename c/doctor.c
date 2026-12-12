@@ -120,20 +120,20 @@ void ow_run_doctor(const ow_status_t *st, const ow_gpu_probe_t *probe, ow_doctor
         }
 
         if (probe->spillover_detected) {
-            snprintf(det, sizeof(det), "PCIe spillover active! rxpci=%d MB/s at %llu/%llu MiB VRAM (%d MHz, %d%% SM)",
-                     probe->rxpci_mb_s,
+            snprintf(det, sizeof(det), "PCIe spillover active! rxpci=%d txpci=%d MB/s at %llu/%llu MiB VRAM (%d MHz, %d%% SM)",
+                     probe->rxpci_mb_s, probe->txpci_mb_s,
                      (unsigned long long)probe->fb_used_mib,
                      (unsigned long long)probe->fb_total_mib,
                      probe->pclk_mhz, probe->sm_pct);
             add_check(doc, "vram_spillover", "dGPU VRAM & PCIe spillover", OW_FAIL, det,
-                      "VRAM overflowed into sysmem; close background dGPU consumers or restart game");
+                      "Active GPU resources are thrashing over PCIe; close background dGPU consumers or restart game");
         } else {
             uint64_t pct = probe->fb_total_mib ? (probe->fb_used_mib * 100 / probe->fb_total_mib) : 0;
-            snprintf(det, sizeof(det), "%llu/%llu MiB (%llu%%), rxpci=%d MB/s, BAR1=%llu MiB, %d°C",
+            snprintf(det, sizeof(det), "%llu/%llu MiB (%llu%%), rxpci=%d txpci=%d MB/s, BAR1=%llu MiB, %d°C",
                      (unsigned long long)probe->fb_used_mib,
                      (unsigned long long)probe->fb_total_mib,
                      (unsigned long long)pct,
-                     probe->rxpci_mb_s,
+                     probe->rxpci_mb_s, probe->txpci_mb_s,
                      (unsigned long long)probe->bar1_mib,
                      probe->temp_c);
             add_check(doc, "vram_spillover", "dGPU VRAM & PCIe spillover",

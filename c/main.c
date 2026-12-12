@@ -99,7 +99,7 @@ static int run_troubleshoot(const char *game_arg) {
     if (st.game.running) {
         snprintf(prompt, sizeof(prompt),
                  "Ogrewatch live troubleshoot for running game %s (AppID %s, PID %d, %s/%s/%s). "
-                 "Live state: dGPU %llu/%llu MiB (game %llu MiB, peak %llu MiB, BAR1 %llu MiB, rxpci %d MB/s, spillover=%s), "
+                 "Live state: dGPU %llu/%llu MiB (game %llu MiB, peak %llu MiB, BAR1 %llu MiB, rxpci %d txpci %d MB/s, spillover=%s), "
                  "RAM avail %.1f GiB, doctor %d fail / %d warn. "
                  "Read the full live snapshot at %s (and run `ogrewatch game --json` / `ogrewatch doctor --json` if needed), "
                  "diagnose any issues, and recommend the next step.",
@@ -107,7 +107,7 @@ static int run_troubleshoot(const char *game_arg) {
                  st.game.stack_runtime, st.game.stack_display, st.game.stack_api,
                  (unsigned long long)pr.fb_used_mib, (unsigned long long)pr.fb_total_mib,
                  (unsigned long long)st.game.dgpu_vram_mib, (unsigned long long)st.game.peak_dgpu_mib,
-                 (unsigned long long)pr.bar1_mib, pr.rxpci_mb_s,
+                 (unsigned long long)pr.bar1_mib, pr.rxpci_mb_s, pr.txpci_mb_s,
                  pr.spillover_detected ? "YES" : "no",
                  (double)st.sys.mem_avail_kib / 1048576.0,
                  total_fail, total_warn, snap_path);

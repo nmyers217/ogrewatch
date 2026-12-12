@@ -915,11 +915,12 @@ void ow_eval_game_profile(const ow_game_profile_t *prof, const ow_running_game_t
     if (game && game->running && prof->vram_warn_mib > 0) {
         uint64_t cur = game->dgpu_vram_mib;
         int rx = (probe && probe->available) ? probe->rxpci_mb_s : 0;
-        if (probe && probe->available && probe->spillover_detected && rx >= prof->rxpci_spill_mb_s && cur >= prof->vram_warn_mib) {
-            snprintf(det, sizeof(det), "Game at %llu MiB (peak %llu MiB) with rxpci=%d MB/s spillover!",
-                     (unsigned long long)cur, (unsigned long long)game->peak_dgpu_mib, rx);
+        int tx = (probe && probe->available) ? probe->txpci_mb_s : 0;
+        if (probe && probe->available && probe->spillover_detected && rx >= prof->rxpci_spill_mb_s) {
+            snprintf(det, sizeof(det), "Game at %llu MiB (peak %llu MiB) with rxpci=%d txpci=%d MB/s spillover!",
+                     (unsigned long long)cur, (unsigned long long)game->peak_dgpu_mib, rx, tx);
             ow_add_check(doc, "game_vram", "Game VRAM cliff guard", OW_FAIL, det,
-                         "Troubleshoot active VRAM spillover with your default Omarchy agent");
+                         "Troubleshoot active VRAM/PCIe spillover with your default Omarchy agent");
         } else if (cur >= prof->vram_warn_mib) {
             snprintf(det, sizeof(det), "Game VRAM %llu MiB >= warn %llu MiB (peak %llu MiB)",
                      (unsigned long long)cur, (unsigned long long)prof->vram_warn_mib,
