@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define OW_VERSION "0.4.0"
+#define OW_VERSION "0.4.1"
 #define OW_MAX_GPUS 8
 #define OW_MAX_SCOPES 64
 #define OW_MAX_PROCS 32

@@ -10,8 +10,7 @@
   "patch_checks": [
     "Wine LMDB patch (ntdll.so)|~/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-x86_64/files/lib/wine/x86_64-unix/ntdll.so|diff_orig|loaded",
     "Wine Wayland WSI patch (win32u.so)|~/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-x86_64/files/lib/wine/x86_64-unix/win32u.so|diff_orig|loaded",
-    "DXVK WDDM VRAM budget patch (dxgi.dll)|~/.local/share/Steam/compatibilitytools.d/GE-Proton11-17-x86_64/files/lib/wine/dxvk/x86_64-windows/dxgi.dll|diff_orig|",
-    "Prefix dxgi.dll WDDM budget active|~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/windows/system32/dxgi.dll|contains|WDDM dynamic VRAM budget"
+    "Universal Vulkan VRAM budget layer|~/.local/share/vulkan/implicit_layer.d/VkLayer_vram_budget_x86_64.json|contains|VK_LAYER_VRAM_budget_64"
   ],
   "nocow_paths": [
     "~/.cache/nvidia/poe2-dx12",
@@ -21,17 +20,18 @@
   ],
   "required_env": [
     "MALLOC_ARENA_MAX=4",
-    "DXVK_CONFIG_FILE~compatdata/2694490/dxvk.conf",
     "SteamDeck=0",
     "PROTON_ENABLE_WAYLAND=1",
     "PROTON_HIDE_APU=1",
     "VK_DRIVER_FILES~nvidia_icd.json",
     "VK_LOADER_LAYERS_DISABLE~VK_LAYER_MESA_device_select",
     "DISABLE_VK_LAYER_VALVE_steam_overlay_1=1",
+    "DISABLE_WINE_WAYLAND_STEAM_OVERLAY_LAYER=1",
     "__GL_SHADER_DISK_CACHE_PATH~poe2-dx12",
     "VKD3D_SHADER_CACHE_PATH=0",
     "VKD3D_CONFIG~pipeline_library_app_cache",
     "VKD3D_CONFIG~no_upload_hvv",
+    "VKD3D_CONFIG~no_descriptor_heap",
     "PROTON_ENABLE_NVAPI=1"
   ],
   "required_args": [
@@ -40,8 +40,6 @@
     "--nologo"
   ],
   "config_checks": [
-    "~/.local/share/Steam/steamapps/compatdata/2694490/dxvk.conf|dxgi.maxDeviceMemory|4800",
-    "~/.local/share/Steam/steamapps/compatdata/2694490/dxvk.conf|dxgi.maxSharedMemory|4096",
     "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|renderer_type|DirectX12",
     "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|triple_buffering|false",
     "~/.local/share/Steam/steamapps/compatdata/2694490/pfx/drive_c/users/steamuser/Documents/My Games/Path of Exile 2/poe2_production_Config.ini|confine_mouse_to_window|true",
