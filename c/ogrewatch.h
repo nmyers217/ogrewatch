@@ -235,6 +235,7 @@ bool ow_check_dmem_delegated(void);
 bool ow_check_hybrid_env(void);
 int  ow_check_btrfs_readahead(int *max_kb, int *count);
 bool ow_check_zram_active(void);
+bool ow_check_zswap(char *comp_out, size_t comp_cap, int *max_pct_out);
 bool ow_check_app_memory_low(uint64_t *bytes_out);
 bool ow_check_hyprland_external_dmabuf(void);
 bool ow_check_pipewire_quantum(int *min_quantum_out);
@@ -253,6 +254,7 @@ bool   ow_find_game_profile(const char *id_or_appid, ow_game_profile_t *out);
 void   ow_detect_running_game(ow_status_t *st, const ow_gpu_probe_t *probe);
 void   ow_eval_game_profile(const ow_game_profile_t *prof, const ow_running_game_t *game,
                             const ow_sys_t *sys, const ow_gpu_probe_t *probe, ow_doctor_t *doc);
+bool   ow_check_wayland_steam_overlay(int pid, char *found, size_t fcap);
 void   ow_collect_profile_summaries(ow_status_t *st);
 void   ow_print_game_json(FILE *f, const ow_running_game_t *g, const ow_doctor_t *game_doc);
 void   ow_print_game_human(FILE *f, const ow_running_game_t *g, const ow_doctor_t *game_doc);

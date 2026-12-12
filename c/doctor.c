@@ -119,7 +119,8 @@ void ow_run_doctor(const ow_status_t *st, const ow_gpu_probe_t *probe, ow_doctor
                       "Restart those apps so they inherit the iGPU desktop environment");
         }
 
-        if (probe->spillover_detected) {
+        bool game_focused = (st->game.running && st->game.focused) || st->focus.is_game;
+        if (probe->spillover_detected && game_focused) {
             snprintf(det, sizeof(det), "PCIe spillover active! rxpci=%d txpci=%d MB/s at %llu/%llu MiB VRAM (%d MHz, %d%% SM)",
                      probe->rxpci_mb_s, probe->txpci_mb_s,
                      (unsigned long long)probe->fb_used_mib,
@@ -129,11 +130,12 @@ void ow_run_doctor(const ow_status_t *st, const ow_gpu_probe_t *probe, ow_doctor
                       "Active GPU resources are thrashing over PCIe; close background dGPU consumers or restart game");
         } else {
             uint64_t pct = probe->fb_total_mib ? (probe->fb_used_mib * 100 / probe->fb_total_mib) : 0;
-            snprintf(det, sizeof(det), "%llu/%llu MiB (%llu%%), rxpci=%d txpci=%d MB/s, BAR1=%llu MiB, %d°C",
+            snprintf(det, sizeof(det), "%llu/%llu MiB (%llu%%), rxpci=%d txpci=%d MB/s%s, BAR1=%llu MiB, %d°C",
                      (unsigned long long)probe->fb_used_mib,
                      (unsigned long long)probe->fb_total_mib,
                      (unsigned long long)pct,
                      probe->rxpci_mb_s, probe->txpci_mb_s,
+                     (probe->spillover_detected && !game_focused) ? " (unfocused/compositor)" : "",
                      (unsigned long long)probe->bar1_mib,
                      probe->temp_c);
             add_check(doc, "vram_spillover", "dGPU VRAM & PCIe spillover",
@@ -171,14 +173,37 @@ void ow_run_doctor(const ow_status_t *st, const ow_gpu_probe_t *probe, ow_doctor
         }
     }
 
-    /* 6. zram0 disabled (keep full RAM unpinned on <=16 GiB gaming machines) */
+    /* 6. zram0 disabled + zswap awareness (keep full RAM unpinned on <=16 GiB gaming machines) */
     if (!ow_check_zram_active()) {
-        add_check(doc, "zram_disabled", "Swap / zram0 configuration", OW_PASS,
-                  "zram0 inactive (disk swap handles cold overflow with 0 MiB pinned RAM)", "");
+        char zcomp[32];
+        int zpct = 0;
+        if (ow_check_zswap(zcomp, sizeof(zcomp), &zpct)) {
+            snprintf(det, sizeof(det), "zram0 inactive; bounded zswap active (%s, max %d%% RAM) in front of disk swap",
+                     zcomp, zpct);
+            add_check(doc, "zram_disabled", "Swap / zram0 configuration", OW_PASS, det, "");
+        } else {
+            add_check(doc, "zram_disabled", "Swap / zram0 configuration", OW_PASS,
+                      "zram0 inactive (disk swap handles cold overflow with 0 MiB pinned RAM)", "");
+        }
     } else {
         add_check(doc, "zram_disabled", "Swap / zram0 configuration", OW_WARN,
                   "/dev/zram0 is active and pinning host RAM",
                   "Disable via /etc/systemd/zram-generator.conf.d/90-omarchy.conf -> /dev/null if using NVMe swapfile");
+    }
+
+    /* 6b. Universal Wayland Proton Steam overlay guard for unprofiled running games */
+    if (st->game.running && !st->game.has_profile && st->game.pid > 0 &&
+        strcmp(st->game.stack_runtime, "Proton") == 0 &&
+        strcmp(st->game.stack_display, "Wayland") == 0) {
+        char hits[180];
+        if (ow_check_wayland_steam_overlay(st->game.pid, hits, sizeof(hits))) {
+            snprintf(det, sizeof(det), "Injected into Wayland Proton PID %d: %s", st->game.pid, hits);
+            add_check(doc, "wayland_steam_overlay", "Wayland Steam overlay guard", OW_FAIL, det,
+                      "Add LD_PRELOAD= DISABLE_WINE_WAYLAND_STEAM_OVERLAY_LAYER=1 to Steam launch options (avoids vkQueuePresentKHR IPC futex stalls)");
+        } else {
+            snprintf(det, sizeof(det), "Clean Wayland Proton PID %d (no gameoverlayrenderer / GE Wayland overlay)", st->game.pid);
+            add_check(doc, "wayland_steam_overlay", "Wayland Steam overlay guard", OW_PASS, det, "");
+        }
     }
 
     /* 7. Orphaned cgroup memory.low on app.slice */

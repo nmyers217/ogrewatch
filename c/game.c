@@ -665,6 +665,30 @@ static bool proc_maps_contains(int pid, const char *needle) {
     return hit;
 }
 
+/* Detect injected Linux Steam overlay libs on Wayland Proton games (causes periodic
+ * vkQueuePresentKHR -> ValveIPCSharedObj-Steam FUTEX_WAIT timeouts on GE-Proton Wayland). */
+bool ow_check_wayland_steam_overlay(int pid, char *found, size_t fcap) {
+    if (found && fcap > 0) found[0] = '\0';
+    if (pid <= 0)
+        return false;
+    static const char *const needles[] = {
+        "gameoverlayrenderer.so",
+        "libVkLayer_GE_Wayland_SteamOverlay.so",
+        "liblsteamclient_overlay_bridge.so",
+    };
+    bool any = false;
+    for (size_t i = 0; i < sizeof(needles) / sizeof(needles[0]); i++) {
+        if (proc_maps_contains(pid, needles[i])) {
+            any = true;
+            if (found && strlen(found) + strlen(needles[i]) + 4 < fcap) {
+                if (found[0]) strcat(found, ", ");
+                strcat(found, needles[i]);
+            }
+        }
+    }
+    return any;
+}
+
 static bool read_proc_cmdline_flat(int pid, char *out, size_t cap) {
     out[0] = '\0';
     char p[64];
@@ -911,13 +935,29 @@ void ow_eval_game_profile(const ow_game_profile_t *prof, const ow_running_game_t
         }
     }
 
-    /* 5. Per-game VRAM & Swap guard (when running) */
+    /* 4b. Wayland Proton Steam overlay injection guard */
+    if (game && game->running && game->pid > 0 &&
+        strcmp(game->stack_runtime, "Proton") == 0 &&
+        strcmp(game->stack_display, "Wayland") == 0) {
+        char hits[180];
+        if (ow_check_wayland_steam_overlay(game->pid, hits, sizeof(hits))) {
+            snprintf(det, sizeof(det), "Injected into Wayland Proton PID %d: %s", game->pid, hits);
+            ow_add_check(doc, "game_wayland_overlay", "Wayland Steam overlay guard", OW_FAIL, det,
+                         "Add LD_PRELOAD= DISABLE_WINE_WAYLAND_STEAM_OVERLAY_LAYER=1 to Steam launch options (avoids vkQueuePresentKHR IPC futex stalls)");
+        } else {
+            snprintf(det, sizeof(det), "Clean Wayland Proton PID %d (no gameoverlayrenderer / GE Wayland overlay)", game->pid);
+            ow_add_check(doc, "game_wayland_overlay", "Wayland Steam overlay guard", OW_PASS, det, "");
+        }
+    }
+
+    /* 5. Per-game VRAM & Swap guard (when running; gate PCIe spillover on focus so
+     * alt-tabbed desktop/compositor DMA-BUF traffic does not false-positive) */
     if (game && game->running && prof->vram_warn_mib > 0) {
         uint64_t cur = game->dgpu_vram_mib;
         int rx = (probe && probe->available) ? probe->rxpci_mb_s : 0;
         int tx = (probe && probe->available) ? probe->txpci_mb_s : 0;
-        if (probe && probe->available && probe->spillover_detected && rx >= prof->rxpci_spill_mb_s) {
-            snprintf(det, sizeof(det), "Game at %llu MiB (peak %llu MiB) with rxpci=%d txpci=%d MB/s spillover!",
+        if (probe && probe->available && probe->spillover_detected && game->focused && rx >= prof->rxpci_spill_mb_s) {
+            snprintf(det, sizeof(det), "Game at %llu MiB (peak %llu MiB) with focused rxpci=%d txpci=%d MB/s spillover!",
                      (unsigned long long)cur, (unsigned long long)game->peak_dgpu_mib, rx, tx);
             ow_add_check(doc, "game_vram", "Game VRAM cliff guard", OW_FAIL, det,
                          "Troubleshoot active VRAM/PCIe spillover with your default Omarchy agent");
@@ -928,9 +968,10 @@ void ow_eval_game_profile(const ow_game_profile_t *prof, const ow_running_game_t
             ow_add_check(doc, "game_vram", "Game VRAM cliff guard", OW_WARN, det,
                          "Approaching configured VRAM warning threshold");
         } else {
-            snprintf(det, sizeof(det), "Game VRAM %llu MiB (peak %llu MiB, warn at %llu MiB)",
+            snprintf(det, sizeof(det), "Game VRAM %llu MiB (peak %llu MiB, warn at %llu MiB%s)",
                      (unsigned long long)cur, (unsigned long long)game->peak_dgpu_mib,
-                     (unsigned long long)prof->vram_warn_mib);
+                     (unsigned long long)prof->vram_warn_mib,
+                     game->focused ? "" : ", unfocused");
             ow_add_check(doc, "game_vram", "Game VRAM cliff guard", OW_PASS, det, "");
         }
     }

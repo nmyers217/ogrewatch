@@ -393,6 +393,29 @@ bool ow_check_zram_active(void) {
     return strstr(buf, "/dev/zram") != NULL;
 }
 
+bool ow_check_zswap(char *comp_out, size_t comp_cap, int *max_pct_out) {
+    if (comp_out && comp_cap > 0) comp_out[0] = '\0';
+    if (max_pct_out) *max_pct_out = 0;
+    char en[16];
+    if (!ow_read_file("/sys/module/zswap/parameters/enabled", en, sizeof(en)))
+        return false;
+    ow_trim(en);
+    if (en[0] != 'Y' && en[0] != 'y' && en[0] != '1')
+        return false;
+    if (comp_out && comp_cap > 0) {
+        if (ow_read_file("/sys/module/zswap/parameters/compressor", comp_out, comp_cap))
+            ow_trim(comp_out);
+        else
+            snprintf(comp_out, comp_cap, "unknown");
+    }
+    if (max_pct_out) {
+        uint64_t pct = 0;
+        if (ow_read_u64("/sys/module/zswap/parameters/max_pool_percent", &pct))
+            *max_pct_out = (int)pct;
+    }
+    return true;
+}
+
 bool ow_check_app_memory_low(uint64_t *bytes_out) {
     *bytes_out = 0;
     char p[OW_MAX_PATH];
