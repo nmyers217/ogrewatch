@@ -93,7 +93,8 @@ void ow_run_doctor(const ow_status_t *st, const ow_gpu_probe_t *probe, ow_doctor
         char stray_names[160] = "";
         for (size_t i = 0; i < probe->proc_count; i++) {
             const ow_gpu_proc_t *gp = &probe->procs[i];
-            if (gp->is_compositor || gp->is_game || gp->vram_mib < 20)
+            if (gp->is_compositor || gp->is_game || gp->vram_mib < 20 ||
+                strstr(gp->name, "fossilize_replay") != NULL)
                 continue;
             stray_cnt++;
             stray_mib += gp->vram_mib;

@@ -336,21 +336,8 @@ void ow_probe_nvidia_gpu(ow_gpu_probe_t *pr) {
         }
     }
 
-    /* Spillover heuristic:
-     * 1) Classic high-VRAM spillover: rxpci >= 400 MB/s while total VRAM >= 82% full.
-     * 2) Sysmem-resident active GPU buffers/RTs at ANY VRAM % (e.g. unrecovered post-spike
-     *    fallback allocations): rxpci >= 1500 MB/s, OR bi-directional rxpci >= 1000 && txpci >= 250
-     *    (normal DX12 no_upload_hvv legitimately streams ~750-1050 MB/s rxpci + ~120-175 MB/s txpci at 99% SM). */
-    if (pr->fb_total_mib > 0) {
-        uint64_t vram_pct = pr->fb_used_mib * 100 / pr->fb_total_mib;
-        if ((pr->rxpci_mb_s >= 400 && vram_pct >= 82) ||
-            pr->rxpci_mb_s >= 1500 ||
-            (pr->rxpci_mb_s >= 1000 && pr->txpci_mb_s >= 250)) {
-            pr->spillover_detected = true;
-        }
-    }
-
     /* 3. Per-process VRAM table from standard nvidia-smi output (includes G + C+G!) */
+    bool has_game = false;
     const char *const proc_argv[] = { "nvidia-smi", NULL };
     char pout[16384];
     if (ow_run_cmd_capture(proc_argv, pout, sizeof(pout), 2500)) {
@@ -389,8 +376,22 @@ void ow_probe_nvidia_gpu(ow_gpu_probe_t *pr) {
                     gp->vram_mib = vram;
                     gp->is_compositor = is_compositor_proc(rest);
                     gp->is_game = is_game_proc(pid, rest);
+                    if (gp->is_game)
+                        has_game = true;
                 }
             }
+        }
+    }
+
+    /* 4. Spillover heuristic:
+     * Only flag VRAM spillover when a game is active on the dGPU, VRAM is near
+     * capacity (>= 82%), and PCIe host->GPU traffic is elevated (>= 400 MB/s).
+     * Idle/desktop Hyprland compositing routinely bursts 1000-2000 MB/s rxpci
+     * at low VRAM and is never VRAM spillover. */
+    if (has_game && pr->fb_total_mib > 0) {
+        uint64_t vram_pct = pr->fb_used_mib * 100 / pr->fb_total_mib;
+        if (vram_pct >= 82 && pr->rxpci_mb_s >= 400) {
+            pr->spillover_detected = true;
         }
     }
 }

@@ -42,6 +42,10 @@ BarWidget {
   readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.popups.text
   readonly property string uiFont: root.bar ? root.bar.fontFamily : Style.font.family
   property bool hasRunningGame: !!(gameData && gameData.running) || !!(statusData && statusData.game && statusData.game.running)
+  readonly property bool gameFocused: (gameData && gameData.running)
+    ? !!gameData.focused
+    : !!(statusData && statusData.game && statusData.game.running && statusData.game.focused)
+  readonly property bool activeSpillover: !!(probeData && probeData.spillover_detected && hasRunningGame && gameFocused)
 
   function close() {
     popupOpen = false
@@ -338,7 +342,7 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: {
-      if (root.healthStatus === "fail" || (root.probeData && root.probeData.spillover_detected))
+      if (root.healthStatus === "fail" || root.activeSpillover)
         return "\u{F0026}"
       if (root.hasRunningGame)
         return "\u{F0297}"
@@ -346,7 +350,7 @@ BarWidget {
         return "\u{F0208}"
       return "\u{F0297}"
     }
-    active: root.healthStatus === "fail" || (root.probeData && root.probeData.spillover_detected)
+    active: root.healthStatus === "fail" || root.activeSpillover
     tooltipText: {
       if (root.hasRunningGame) {
         var g = (root.gameData && root.gameData.running) ? root.gameData : root.statusData.game
@@ -398,7 +402,7 @@ BarWidget {
 
         Rectangle {
           radius: Style.space(6)
-          color: (root.healthStatus === "fail" || (root.probeData && root.probeData.spillover_detected))
+          color: (root.healthStatus === "fail" || root.activeSpillover)
                  ? Commons.Color.urgent
                  : (root.healthStatus === "warn" ? Qt.rgba(0.95, 0.72, 0.25, 0.22)
                  : (root.hasRunningGame ? Qt.rgba(0.35, 0.72, 1.0, 0.20)
@@ -411,7 +415,7 @@ BarWidget {
             anchors.centerIn: parent
             font.pixelSize: Style.font.caption
             font.bold: true
-            text: (root.healthStatus === "fail" || (root.probeData && root.probeData.spillover_detected))
+            text: (root.healthStatus === "fail" || root.activeSpillover)
                   ? strings.t("status.fail")
                   : (root.healthStatus === "warn" ? strings.t("status.warn")
                   : (root.hasRunningGame ? strings.t("status.playing")
@@ -435,7 +439,7 @@ BarWidget {
                                     : (root.dgpuInfo() ? (root.dgpuInfo().vram_used_mib || 0) : 0)
         property int gameVramPct: Math.round((gameVram * 100) / totalVram)
         property int vramPct: Math.round((usedTotalVram * 100) / totalVram)
-        property bool spillover: !!(root.probeData && root.probeData.spillover_detected)
+        property bool spillover: root.activeSpillover
         property int gameSwapMib: (g && g.memory) ? (g.memory.swap_mib || 0) : 0
         property bool swapPressure: gameSwapMib >= 4096 || (gameSwapMib >= 512 && root.statusData && ((root.statusData.psi && root.statusData.psi.mem_avg10 >= 1.0) || (root.statusData.memory && root.statusData.memory.avail_mib < 1536)))
 
@@ -997,7 +1001,7 @@ BarWidget {
                                  ? Math.max(1, root.probeData.fb_total_mib || 1)
                                  : (gpu ? Math.max(1, gpu.vram_total_mib || 1) : 1)
           property real ratio: Math.max(0, Math.min(1, usedMib / totalMib))
-          property bool spillover: !!(root.probeData && root.probeData.spillover_detected)
+          property bool spillover: root.activeSpillover
 
           visible: gpu !== null
           Layout.fillWidth: true
