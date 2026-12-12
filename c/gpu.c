@@ -337,15 +337,15 @@ void ow_probe_nvidia_gpu(ow_gpu_probe_t *pr) {
     }
 
     /* Spillover heuristic:
-     * 1) Classic high-VRAM spillover: rxpci >= 400 MB/s while total VRAM >= 82% full
-     *    (normal DX12 no_upload_hvv streams 500-750 MB/s rxpci with low txpci at 60-75% VRAM).
+     * 1) Classic high-VRAM spillover: rxpci >= 400 MB/s while total VRAM >= 82% full.
      * 2) Sysmem-resident active GPU buffers/RTs at ANY VRAM % (e.g. unrecovered post-spike
-     *    fallback allocations): rxpci >= 1000 MB/s, OR bi-directional rxpci >= 400 && txpci >= 150. */
+     *    fallback allocations): rxpci >= 1500 MB/s, OR bi-directional rxpci >= 1000 && txpci >= 250
+     *    (normal DX12 no_upload_hvv legitimately streams ~750-1050 MB/s rxpci + ~120-175 MB/s txpci at 99% SM). */
     if (pr->fb_total_mib > 0) {
         uint64_t vram_pct = pr->fb_used_mib * 100 / pr->fb_total_mib;
         if ((pr->rxpci_mb_s >= 400 && vram_pct >= 82) ||
-            pr->rxpci_mb_s >= 1000 ||
-            (pr->rxpci_mb_s >= 400 && pr->txpci_mb_s >= 150)) {
+            pr->rxpci_mb_s >= 1500 ||
+            (pr->rxpci_mb_s >= 1000 && pr->txpci_mb_s >= 250)) {
             pr->spillover_detected = true;
         }
     }
